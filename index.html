@@ -679,7 +679,7 @@ function readout(sc) {
   if (t < nextText) return;
   nextText = t + 90;
   let cap = 'שירה חופשית';
-  if (review) cap = `${review.ex.name}: ההקלטה המלאה`;
+  if (review) cap = `${review.ex.name}: הגרף המלא`;
   else if (run) cap = `${run.ex.name}: ${ctx.currentTime < run.countAt - 120 / S.bpm && run.exampleAt != null ? 'הקשיבו' : ctx.currentTime < run.singAt ? 'התכוננו' : 'שירו'}`;
   else if (player) cap = `מנגן ${scaleName(S.tonic, S.type)}`;
   if ($('stageCap').textContent !== cap) $('stageCap').textContent = cap;
