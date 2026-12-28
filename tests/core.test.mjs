@@ -7,10 +7,10 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const SV = new Function(html.match(/<script id="core">([\s\S]*?)<\/script>/)[1] + ';return SV')();
 const C3 = {tonic:0, type:'major', octave:3};
 const targets = SV.buildTargets(SV.EXERCISES.find(e => e.id === 'up').notes, C3, 72);
-// Simulated singer: cents and dB are functions of (time, note index).
-const sing = (cents = () => 0, db = () => -20) => {
+// Simulated singer: cents and timbre are functions of (time, note index).
+const sing = (cents = () => 0, tone = () => ({ring:-10, rich:.65})) => {
   const out = [];
-  targets.forEach((n, i) => { for (let t = n.start; t < n.start + n.dur; t += .025) out.push({t, midi:n.midi + cents(t, i) / 100, db:db(t, i)}); });
+  targets.forEach((n, i) => { for (let t = n.start; t < n.start + n.dur; t += .025) out.push({t, midi:n.midi + cents(t, i) / 100, ...tone(t, i)}); });
   return out;
 };
 
@@ -39,7 +39,7 @@ test('melodic minor uses the natural form on the way down', () => {
 });
 test('accurate singing scores 100 on both', () => {
   const r = SV.scoreExercise(sing(), targets);
-  assert.deepEqual([r.intonation, r.volume], [100, 100]);
+  assert.deepEqual([r.intonation, r.fullness], [100, 100]);
 });
 test('being further off scores lower, and flat is reported as negative', () => {
   const [a, b] = [-20, -40].map(c => SV.scoreExercise(sing(() => c), targets));
@@ -53,10 +53,43 @@ test('singing the whole exercise an octave away is accepted', () => {
   const r = SV.scoreExercise(sing(() => 1200), targets);
   assert.deepEqual([r.intonation, r.shift], [100, -12]);
 });
-test('volume changes lower only the volume score', () => {
-  const r = SV.scoreExercise(sing(() => 0, (t, i) => i % 2 ? -26 : -16), targets);
-  assert.equal(r.intonation, 100);
-  assert.ok(r.volume < 60);
+test('a thin timbre lowers only the fullness score', () => {
+  const r = SV.scoreExercise(sing(() => 0, (t, i) => i % 2 ? {ring:-42, rich:.15} : {ring:-10, rich:.65}), targets);
+  assert.deepEqual([r.intonation, r.fullness], [100, 50]);
+});
+// Harmonic tone with a given slope in dB per octave.
+const voice = (hz, slope, gain = .2, n = 4096, sr = 48000) => {
+  const buf = new Float32Array(n);
+  for (let k = 1; k * hz < 8000; k++) for (let i = 0; i < n; i++) buf[i] += gain * 10 ** (slope * Math.log2(k) / 20) * Math.sin(2 * Math.PI * k * hz * i / sr + k * k);
+  return buf;
+};
+const full = (buf, hz, noise) => SV.timbre(SV.powerSpectrum(buf), hz, 48000 / 4096, noise);
+test('the spectrum puts a tone at its frequency', () => {
+  const p = SV.powerSpectrum(Float32Array.from({length:4096}, (_, i) => Math.sin(2 * Math.PI * 1000 * i / 48000)));
+  assert.ok(Math.abs(p.indexOf(Math.max(...p)) * 48000 / 4096 - 1000) < 12);
+});
+test('ring matches the known harmonic levels', () => {
+  // At 200 Hz the first harmonic at 2 kHz is number 10: 6 dB per octave gives -19.9 dB.
+  assert.ok(Math.abs(full(voice(200, -6), 200).ring + 19.9) < .5);
+});
+test('richer sound is fuller, at any pitch', () => {
+  for (const hz of [90, 200, 440, 900]) {
+    const [a, b, c] = [-4, -9, -18].map(s => SV.fullness(full(voice(hz, s), hz), 'normal'));
+    assert.ok(a > b && b > c, `${hz}: ${a} ${b} ${c}`);
+  }
+});
+test('loudness does not change fullness', () => {
+  const [a, b] = [.3, .01].map(g => SV.fullness(full(voice(200, -9, g), 200), 'normal'));
+  assert.ok(Math.abs(a - b) < .5);
+});
+test('steady room noise is not counted as fullness', () => {
+  let s = 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647 - .5;
+  const hiss = () => Float32Array.from({length:4096}, () => .02 * rnd());
+  const noise = SV.powerSpectrum(hiss()).fill(0);
+  for (let i = 0; i < 20; i++) SV.powerSpectrum(hiss()).forEach((v, j) => { noise[j] += v / 20; });
+  const v = voice(200, -18, .05), dirty = v.map(x => x + .02 * rnd());
+  const score = (b, n) => SV.fullness(full(b, 200, n), 'normal'), clean = score(v);
+  assert.ok(Math.abs(score(dirty, noise) - clean) < Math.abs(score(dirty) - clean));
 });
 test('silence gets no score, and one missed note scores zero', () => {
   assert.equal(SV.scoreExercise(sing().map(f => ({...f, midi:null})), targets).ok, false);
@@ -71,4 +104,9 @@ test('HANDOVER merge: newer settings win, results are joined, bad data is droppe
   assert.equal(m.history.map(r => r.id).join(), '1,2,3');
   assert.deepEqual([m.settings.bpm, m.settings.tonic, m.savedAt], [90, 0, 9]);
   assert.equal(SV.mergeState(m, {savedAt:1, settings:{bpm:50}}).settings.bpm, 90);
+});
+test('version 1 results are kept, and version 2 results carry fullness', () => {
+  const base = {at:1, ex:'up', tonic:0, type:'major', intonation:80};
+  const m = SV.mergeState({}, {history:[{...base, id:'a', volume:70}, {...base, id:'b', fullness:60}, {...base, id:'c'}, {...base, id:'d', volume:70, fullness:'x'}]});
+  assert.equal(m.history.map(r => r.id).join(), 'a,b');
 });

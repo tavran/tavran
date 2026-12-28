@@ -61,7 +61,7 @@ h2{font-size:38px}
 .stat{font-size:15px}
 .plots{padding:14px 14px 10px;min-width:0}
 .plots canvas{display:block;width:100%;direction:ltr}
-#pitch{height:340px} #vol{height:104px}
+#pitch{height:340px} #spec{height:170px}
 .cap{display:flex;justify-content:space-between;gap:12px;font-size:15px;font-weight:600;padding:2px 4px 6px;min-height:32px}
 .cap .btn{min-height:36px;padding:2px 14px;border-color:var(--paper)}
 .cap .btn:hover{background:var(--bottle-soft)}
@@ -110,7 +110,7 @@ dialog::backdrop{background:rgba(14,59,55,.7)}
   .note{font-size:72px;min-height:58px;grid-row:span 2}
   .stat b{font-size:30px}
   .needle{align-self:center}
-  #pitch{height:270px} #vol{height:84px}
+  #pitch{height:270px} #spec{height:140px}
   .plots{padding:10px 8px}
   .score b{font-size:88px}
   .ex li{grid-template-columns:minmax(0,1fr) auto}
@@ -148,14 +148,14 @@ dialog::backdrop{background:rgba(14,59,55,.7)}
       <div class="cents" id="cents">המיקרופון כבוי</div>
       <div class="needle" aria-hidden="true"><i id="needle"></i></div>
       <div class="stat"><b id="statPitch">–</b>יציבות טונאלית</div>
-      <div class="stat"><b id="statVol">–</b>יציבות עוצמה</div>
+      <div class="stat"><b id="statFull">–</b>נפח ספקטרלי (0 עד 100)</div>
     </div>
     <div class="plots">
       <div class="cap"><span id="stageCap">שירה חופשית</span><button class="btn" id="stop" hidden>עצירה</button></div>
       <canvas id="pitch" role="img" aria-label="גרף גובה הצליל לאורך זמן, על רקע צלילי הסולם"></canvas>
-      <div class="cap"><span>עוצמה (dB)</span>
-        <span class="legend"><span><i style="background:var(--yellow)"></i>בטווח</span><span><i style="background:var(--pink)"></i>מחוץ לטווח</span></span></div>
-      <canvas id="vol" role="img" aria-label="גרף עוצמת הקול לאורך זמן"></canvas>
+      <div class="cap"><span class="legend"><span><i style="background:var(--yellow)"></i>בטווח</span><span><i style="background:var(--pink)"></i>מחוץ לטווח</span><span>קו עבה יותר: נפח ספקטרלי גבוה יותר</span></span></div>
+      <div class="cap"><span id="specCap">ספקטרום הקול</span></div>
+      <canvas id="spec" role="img" aria-label="ספקטרום הקול: עוצמת הצלילים העיליים לפי תדר"></canvas>
     </div>
   </section>
 
@@ -184,6 +184,8 @@ dialog::backdrop{background:rgba(14,59,55,.7)}
     <label><span>סף המיקרופון: <output id="o_gate"></output> dB</span><input type="range" id="s_gate" min="-70" max="-25" step="1"><span class="hint">צליל חלש מהסף לא נמדד. העלו אותו אם רעש רקע מופיע בגרף.</span></label>
     <label><span>כיוון: לה = <output id="o_a4"></output> Hz</span><input type="range" id="s_a4" min="430" max="446" step="1"></label>
     <label class="chk"><input type="checkbox" id="s_example"><span>לנגן את התרגיל לפני השירה</span></label>
+    <label class="chk"><input type="checkbox" id="s_speak"><span>להקריא את הציונים בסוף כל תרגיל</span></label>
+    <div class="inline" style="margin:0"><button class="btn" type="button" id="trySpeak">בדיקת ההקראה</button><span class="hint" id="speakMsg" role="status"></span></div>
     <label class="chk"><input type="checkbox" id="s_headphones"><span>אני עם אוזניות: לנגן ליווי גם בזמן השירה<br><span class="hint">בלי אוזניות המיקרופון יקלוט את הליווי והציון יהיה שגוי.</span></span></label>
   </div>
   <div class="hand">
@@ -192,6 +194,7 @@ dialog::backdrop{background:rgba(14,59,55,.7)}
     <div class="inline"><button class="btn solid" id="export">שמירת HANDOVER.json</button><button class="btn" id="import">טעינת HANDOVER.json</button><input type="file" id="file" accept=".json,application/json" hidden></div>
     <p class="hint" id="handMsg" role="status" style="margin-top:8px"></p>
   </div>
+  <p class="hint" style="margin-top:18px">זו גרסה 2. <a href="https://tavran.github.io/tavran/v1/" style="color:inherit">מעבר לגרסה 1, עם ציון העוצמה</a></p>
   <div class="inline" style="justify-content:flex-end"><button class="btn" id="closeSet">סגירה</button></div>
 </dialog>
 
@@ -210,7 +213,7 @@ const SV = (() => {
   // Each note is [scale degree 1-8, beats].
   const beats = (list, n) => list.map(d => [d, n]);
   const EXERCISES = [
-    {id:'long',   name:'צלילים ארוכים', about:'טוניקה, קווינטה וחזרה. מתאים לעבודה על עוצמה קבועה.', notes:beats([1,5,1],6)},
+    {id:'long',   name:'צלילים ארוכים', about:'טוניקה, קווינטה וחזרה. מתאים לעבודה על צליל מלא.', notes:beats([1,5,1],6)},
     {id:'five',   name:'חמישה צלילים', about:'מהטוניקה לקווינטה ובחזרה.', notes:beats([1,2,3,4,5,4,3,2,1],2)},
     {id:'up',     name:'סולם עולה', about:'אוקטבה שלמה מהטוניקה כלפי מעלה.', notes:beats([1,2,3,4,5,6,7,8],2)},
     {id:'updown', name:'סולם עולה ויורד', about:'אוקטבה למעלה וחזרה לטוניקה.', notes:beats([1,2,3,4,5,6,7,8,7,6,5,4,3,2,1],2)},
@@ -219,9 +222,9 @@ const SV = (() => {
     {id:'jumps',  name:'קפיצות מהטוניקה', about:'חזרה לטוניקה לפני כל מרווח, עד אוקטבה.', notes:beats([1,2,1,3,1,4,1,5,1,6,1,7,1,8,1],2)}
   ];
   const LEVELS = {
-    easy:   {tol:35, free:15, zero:100, dbFree:1.5, dbZero:10},
-    normal: {tol:25, free:8,  zero:70,  dbFree:1,   dbZero:8},
-    hard:   {tol:12, free:4,  zero:45,  dbFree:.7,  dbZero:6}
+    easy:   {tol:35, free:15, zero:100, ring:[-48,-16], rich:[.1,.55]},
+    normal: {tol:25, free:8,  zero:70,  ring:[-42,-10], rich:[.15,.65]},
+    hard:   {tol:12, free:4,  zero:45,  ring:[-36,-7],  rich:[.2,.75]}
   };
   const TONICS = {
     major:['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'],
@@ -292,6 +295,64 @@ const SV = (() => {
     return null;
   }
 
+  // Hann-windowed FFT (radix 2). The length must be a power of two. Returns power per bin.
+  function powerSpectrum(buf) {
+    const n = buf.length, re = new Float64Array(n), im = new Float64Array(n);
+    for (let i = 0, j = 0; i < n; i++) {
+      re[j] = buf[i] * (.5 - .5 * Math.cos(2 * Math.PI * i / n));
+      let bit = n >> 1;
+      while (j & bit) { j ^= bit; bit >>= 1; }
+      j |= bit;
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const half = len >> 1, a = -2 * Math.PI / len;
+      for (let k = 0; k < half; k++) {
+        const c = Math.cos(a * k), s = Math.sin(a * k);
+        for (let i = k; i < n; i += len) {
+          const x = re[i + half] * c - im[i + half] * s, y = re[i + half] * s + im[i + half] * c;
+          re[i + half] = re[i] - x; im[i + half] = im[i] - y;
+          re[i] += x; im[i] += y;
+        }
+      }
+    }
+    const out = new Float64Array(n >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = re[i] * re[i] + im[i] * im[i];
+    return out;
+  }
+
+  // What makes a voice sound full, measured on its harmonics relative to the strongest one, so loudness does not count.
+  // ring: strongest harmonic at 2-4 kHz against the strongest below 2 kHz, in dB (the "singing power ratio").
+  // rich: how much of the harmonic series up to 4 kHz is present, 0-1.
+  function timbre(power, hz, binHz, noise) {
+    const level = [];
+    for (let k = 1; k * hz <= 4000; k++) {
+      const half = Math.max(2 * binHz, hz * .3);
+      let e = 0;
+      for (let i = Math.max(1, Math.ceil((k * hz - half) / binHz)); i <= (k * hz + half) / binHz && i < power.length; i++) e += Math.max(0, power[i] - (noise ? 2 * noise[i] : 0));
+      level.push({f:k * hz, db:10 * Math.log10(e + 1e-12)});
+    }
+    const top = list => Math.max(...list.map(h => h.db)), low = level.filter(h => h.f < 2000), high = level.filter(h => h.f >= 2000);
+    const max = top(level);
+    return {ring:clamp(top(high) - top(low), -90, 30), rich:mean(level.map(h => clamp((h.db - max + 50) / 40, 0, 1)))};
+  }
+  const ramp = (x, [a, b]) => clamp((x - a) / (b - a), 0, 1);
+  const fullness = (f, level) => 50 * ramp(f.ring, LEVELS[level].ring) + 50 * ramp(f.rich, LEVELS[level].rich);
+
+  // The spectrum as drawn: log-spaced points from 80 Hz to 8 kHz, in dB below the strongest one.
+  const SPEC = {from:80, to:8000, n:160};
+  const specHz = i => SPEC.from * (SPEC.to / SPEC.from) ** (i / (SPEC.n - 1));
+  function specPoints(power, binHz) {
+    const step = (SPEC.to / SPEC.from) ** (.5 / (SPEC.n - 1)), out = new Float32Array(SPEC.n);
+    for (let i = 0; i < SPEC.n; i++) {
+      const at = specHz(i) / binHz, a = Math.ceil(at / step), b = Math.floor(at * step), j = Math.floor(at);
+      let v = (power[j] || 0) * (1 - at + j) + (power[j + 1] || 0) * (at - j);
+      for (let k = a; k <= b && k < power.length; k++) v = Math.max(v, power[k]);
+      out[i] = 10 * Math.log10(v + 1e-12);
+    }
+    const max = Math.max(...out);
+    return out.map(v => Math.max(-90, v - max));
+  }
+
   // People often sing a whole exercise an octave away from the written one; one shift for all of it is allowed.
   function octaveShift(frames, targets) {
     const diffs = [];
@@ -307,7 +368,7 @@ const SV = (() => {
   const smooth = (frames, key, half) => frames.map(f => mean(frames.filter(g => Math.abs(g.t - f.t) <= half).map(g => g[key])));
 
   function scoreExercise(frames, targets, level = 'normal') {
-    const L = LEVELS[level], shift = octaveShift(frames, targets), volume = [];
+    const L = LEVELS[level], shift = octaveShift(frames, targets);
     let heard = 0;
     const notes = targets.map(n => {
       // Skip the slide into the note, reaction time, and the release.
@@ -315,31 +376,29 @@ const SV = (() => {
       const win = frames.filter(f => f.t >= from && f.t <= to), voiced = win.filter(f => f.midi != null);
       const coverage = win.length ? voiced.length / win.length : 0;
       heard += coverage / targets.length;
-      if (voiced.length < 4 || coverage < .15) return {...n, cents:null, wobble:null, db:null, score:0};
+      if (voiced.length < 4 || coverage < .15) return {...n, cents:null, wobble:null, full:null, score:0};
       const dev = smooth(voiced, 'midi', .1).map(m => (m + shift - n.midi) * 100);
-      const db = smooth(voiced, 'db', .06);
-      volume.push(...db);
       const err = mean(dev.map(Math.abs));
       const score = 100 * clamp(1 - (err - L.free) / (L.zero - L.free), 0, 1) * Math.min(1, coverage / .6);
-      return {...n, cents:median(dev), wobble:sd(dev), db:mean(db), score:Math.round(score)};
+      return {...n, cents:median(dev), wobble:sd(dev), full:Math.round(median(voiced.map(f => fullness(f, level)))), ring:median(voiced.map(f => f.ring)), rich:median(voiced.map(f => f.rich)), score:Math.round(score)};
     });
     if (heard < .3) return {ok:false, shift, notes};
     const total = targets.reduce((s, n) => s + n.dur, 0);
-    const dbSd = sd(volume);
+    // A note that was not heard already costs intonation, so it is left out of the fullness score.
+    const sung = notes.filter(n => n.full != null), avg = key => sung.reduce((s, n) => s + n[key] * n.dur, 0) / sung.reduce((s, n) => s + n.dur, 0);
     return {
-      ok:true, shift, notes, dbSd,
-      dbMean:mean(volume),
+      ok:true, shift, notes, ring:avg('ring'), rich:avg('rich'),
       intonation:Math.round(notes.reduce((s, n) => s + n.score * n.dur, 0) / total),
-      volume:Math.round(100 * clamp(1 - (dbSd - L.dbFree) / (L.dbZero - L.dbFree), 0, 1))
+      fullness:Math.round(avg('full'))
     };
   }
 
-  const DEFAULTS = {tonic:0, type:'major', octave:3, direction:'up', level:'normal', names:'solfege', bpm:72, volume:70, gate:-50, a4:440, example:true, headphones:false};
+  const DEFAULTS = {tonic:0, type:'major', octave:3, direction:'up', level:'normal', names:'solfege', bpm:72, volume:70, gate:-50, a4:440, example:true, headphones:false, speak:true};
   const RULES = {
     tonic:v => Number.isInteger(v) && v >= 0 && v < 12, type:v => Object.hasOwn(SCALES, v), octave:v => [2,3,4].includes(v),
     direction:v => ['up','updown'].includes(v), level:v => Object.hasOwn(LEVELS, v), names:v => ['solfege','letters'].includes(v),
     bpm:v => v >= 40 && v <= 140, volume:v => v >= 0 && v <= 100, gate:v => v >= -70 && v <= -25, a4:v => v >= 430 && v <= 446,
-    example:v => typeof v === 'boolean', headphones:v => typeof v === 'boolean'
+    example:v => typeof v === 'boolean', headphones:v => typeof v === 'boolean', speak:v => typeof v === 'boolean'
   };
   function cleanSettings(s) {
     const out = {...DEFAULTS};
@@ -347,32 +406,34 @@ const SV = (() => {
     return out;
   }
   const isScore = v => Number.isFinite(v) && v >= 0 && v <= 100;
+  // Version 1 results carry a volume score, version 2 results a fullness score.
   const validResult = r => r && typeof r.id === 'string' && Number.isFinite(r.at) && EXERCISES.some(e => e.id === r.ex) &&
-    RULES.tonic(r.tonic) && RULES.type(r.type) && isScore(r.intonation) && isScore(r.volume);
+    RULES.tonic(r.tonic) && RULES.type(r.type) && isScore(r.intonation) && (isScore(r.fullness) || isScore(r.volume)) && (r.fullness == null || isScore(r.fullness));
   // Newer settings win; results from both computers are joined without duplicates.
   function mergeState(mine, theirs) {
     const byId = new Map();
     for (const r of [...(mine.history || []), ...(Array.isArray(theirs.history) ? theirs.history : [])]) if (validResult(r)) byId.set(r.id, r);
     const savedAt = Number.isFinite(theirs.savedAt) ? theirs.savedAt : 0, newer = savedAt > (mine.savedAt || 0);
     return {
-      app:'sound-vocal', version:1, savedAt:newer ? savedAt : (mine.savedAt || 0),
+      app:'sound-vocal', version:2, savedAt:newer ? savedAt : (mine.savedAt || 0),
       settings:cleanSettings(newer ? theirs.settings : mine.settings),
       history:[...byId.values()].sort((a, b) => a.at - b.at).slice(-1000)
     };
   }
-  return {SCALES, EXERCISES, LEVELS, TONICS, tonicName, spell, show, midiToHz, hzToMidi, median, mean, sd, clamp, buildTargets, rmsDb, detectPitch, octaveShift, scoreExercise, DEFAULTS, cleanSettings, mergeState};
+  return {SCALES, EXERCISES, LEVELS, TONICS, tonicName, spell, show, midiToHz, hzToMidi, median, mean, sd, clamp, buildTargets, rmsDb, detectPitch, powerSpectrum, timbre, fullness, SPEC, specHz, specPoints, octaveShift, scoreExercise, DEFAULTS, cleanSettings, mergeState};
 })();
 </script>
 
 <script>
 (() => {
 const $ = id => document.getElementById(id);
-const KEY = 'sound-vocal';
+// Version 1 keeps its own key, so both versions can be used side by side.
+const KEY = 'sound-vocal-2', OLD_KEY = 'sound-vocal';
 
 /* ---------- saved state ---------- */
 const EMPTY = {settings:SV.DEFAULTS, history:[], savedAt:0};
 let state;
-try { state = SV.mergeState(EMPTY, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { state = SV.mergeState(EMPTY, {}); }
+try { state = SV.mergeState(EMPTY, JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)) || {}); } catch { state = SV.mergeState(EMPTY, {}); }
 let S = state.settings;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 function setting(key, value) { S[key] = value; state.savedAt = Date.now(); store(); render(); }
@@ -416,7 +477,7 @@ const markBusy = until => { busyUntil = Math.max(busyUntil, until + .15); };
 function silence() { voices.forEach(o => { try { o.stop(); } catch {} }); voices = []; if (ctx) busyUntil = ctx.currentTime + .15; }
 
 /* ---------- microphone ---------- */
-let stream, source, analyser, timer, micOn = false, buf, recent = [], frames = [];
+let stream, source, analyser, timer, micOn = false, buf, noise, recent = [], frames = [];
 async function startMic() {
   if (micOn) return true;
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -424,7 +485,7 @@ async function startMic() {
     return false;
   }
   try {
-    // The browser's voice processing would flatten the very volume changes we measure.
+    // The browser's voice processing would remove part of the spectrum we measure.
     stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
   } catch (e) {
     say(e.name === 'NotFoundError' ? 'לא נמצא מיקרופון. חברו מיקרופון ונסו שוב.'
@@ -440,8 +501,8 @@ async function startMic() {
   buf = new Float32Array(analyser.fftSize);
   const track = stream.getAudioTracks()[0];
   track.onended = () => { stopMic(); say('המיקרופון התנתק. חברו אותו והפעילו שוב.'); };
-  say(track.getSettings?.().autoGainControl === true ? 'הדפדפן מאזן את עוצמת המיקרופון אוטומטית, ולכן ציון העוצמה יהיה גבוה מהמציאות.' : '');
-  recent = []; frames = [];
+  say(track.getSettings?.().noiseSuppression === true ? 'הדפדפן מסנן רעשים מהמיקרופון, ולכן ציון הנפח הספקטרלי עלול להיות נמוך מהמציאות.' : '');
+  recent = []; frames = []; noise = null;
   micOn = true;
   timer = setInterval(listen, 25);
   renderMic();
@@ -471,16 +532,49 @@ function listen() {
   if (recent.length > 3) recent.shift();
   const good = recent.filter(m => m != null);
   const midi = hz && good.length >= 2 ? SV.median(good) : null;
-  frames.push({at:now - .0275, midi, db:deaf ? null : db});
+  const frame = {at:now - .0275, midi};
+  if (!deaf && (midi != null || (!hz && db <= S.gate))) {
+    const y = stride === 1 ? buf : buf.filter((_, i) => i % stride === 0), power = SV.powerSpectrum(y), binHz = rate / y.length;
+    if (midi != null) Object.assign(frame, SV.timbre(power, SV.midiToHz(midi, S.a4), binHz, noise), {spec:SV.specPoints(power, binHz)});
+    // Quiet moments teach us the room's own noise, which is then subtracted.
+    else noise = noise ? noise.map((n, i) => n * .9 + power[i] * .1) : power;
+  }
+  frames.push(frame);
   // The review screen draws frames from the finished exercise, which are kept separately.
   while (frames.length && frames[0].at < now - 180) frames.shift();
 }
 
 /* ---------- exercises ---------- */
 let run = null, review = null, player = null;
+
+/* ---------- spoken scores ---------- */
+const synth = window.speechSynthesis;
+const hush = () => { try { synth?.cancel(); } catch {} };
+const hebrewVoice = () => {
+  const list = (synth?.getVoices() || []).filter(v => /^(he|iw)([-_]|$)/i.test(v.lang));
+  return list.find(v => /natural/i.test(v.name)) || list[0];
+};
+const NO_VOICE = 'אין בדפדפן הזה קול בעברית. ב-Windows כדאי לפתוח את האפליקציה ב-Edge, או להוסיף ל-Windows את הדיבור בעברית.';
+// Some browsers list no voices at all but still speak, so only a list without Hebrew counts as missing.
+const canSpeak = () => !!synth && (!!hebrewVoice() || !synth.getVoices().length);
+function speak(text) {
+  hush();
+  if (!canSpeak()) return false;
+  const u = new SpeechSynthesisUtterance(text), v = hebrewVoice();
+  u.lang = v ? v.lang : 'he-IL';
+  if (v) u.voice = v;
+  u.rate = .95;
+  speak.last = u; // Chrome can drop an utterance nobody holds on to.
+  synth.speak(u);
+  return true;
+}
+const scoreSpeech = (intonation, full) => `דיוק באינטונציה: ${intonation}. נפח ספקטרלי: ${full}.`;
+synth?.getVoices(); // Starts loading the list, which arrives later in Chrome and Edge.
 const targetsNow = ex => SV.buildTargets(ex.notes, S, S.bpm);
 async function startExercise(ex) {
   stopAll();
+  // iOS allows speech later only if it was first used inside a tap.
+  if (S.speak && synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
   await audio();
   if (!await startMic()) { $('msg').scrollIntoView({block:'center'}); return; }
   const targets = targetsNow(ex), len = targets.at(-1).start + targets.at(-1).dur, beat = 60 / S.bpm;
@@ -502,21 +596,22 @@ async function startExercise(ex) {
   $('stage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'});
 }
 function stopRun() { run = null; silence(); render(); }
-function stopAll() { player = null; review = null; $('result').hidden = true; if (run) stopRun(); else silence(); render(); }
+function stopAll() { hush(); player = null; review = null; $('result').hidden = true; if (run) stopRun(); else silence(); render(); }
 
 function finishExercise() {
   const {ex, targets, singAt, tonic, type, len} = run;
-  const sung = frames.filter(f => f.at >= singAt && f.at <= singAt + len).map(f => ({t:f.at - singAt, midi:f.midi, db:f.db}));
+  const sung = frames.filter(f => f.at >= singAt && f.at <= singAt + len).map(f => ({...f, t:f.at - singAt}));
   const res = SV.scoreExercise(sung, targets, S.level);
   review = {ex, targets, len, frames:sung, res};
   run = null;
   if (res.ok) {
-    state.history.push({id:Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at:Date.now(), ex:ex.id, tonic, type, bpm:S.bpm, level:S.level, intonation:res.intonation, volume:res.volume});
+    state.history.push({id:Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at:Date.now(), ex:ex.id, tonic, type, bpm:S.bpm, level:S.level, intonation:res.intonation, fullness:res.fullness});
     state.history = state.history.slice(-1000);
     store();
   }
   render();
   showResult(ex, res);
+  if (res.ok && S.speak && !speak(scoreSpeech(res.intonation, res.fullness))) $('result').append(el('p', {textContent:NO_VOICE, style:'margin-top:12px'}));
 }
 const centsText = c => { const r = Math.round(Math.abs(c)); return r < 3 ? 'מדויק' : `${c > 0 ? 'גבוה' : 'נמוך'} ב-${r} סנט`; };
 function advice(res) {
@@ -526,19 +621,26 @@ function advice(res) {
   if (Math.abs(worst.cents) < 10) return `הצליל ${label(worst.name)} היה הכי פחות יציב. נסו להחזיק אותו בלי לנדנד את הגובה.`;
   return `כדאי לעבוד על ${label(worst.name)}: הצליל היה ${centsText(worst.cents)}.`;
 }
+function fullAdvice(res) {
+  if (res.fullness >= 75) return 'הצליל מלא ועשיר בצלילים עיליים.';
+  const L = SV.LEVELS[S.level], part = (x, [a, b]) => (x - a) / (b - a);
+  return part(res.ring, L.ring) < part(res.rich, L.rich)
+    ? 'תחום הברק, 2 עד 4 קילוהרץ, חלש יחסית. נסו לשיר ״אה״ בצליל ממוקד ובהיר יותר, בלי ללחוץ.'
+    : 'חלק מהצלילים העיליים חסרים. נסו לשיר ״אה״ בפה פתוח יותר ובפחות אוויר בצליל.';
+}
 function showResult(ex, res) {
   const box = $('result');
   box.replaceChildren(el('h2', {textContent:ex.name}));
   if (res.ok) {
     const score = (n, text) => el('div', {className:'score'}, el('b', {textContent:n}), text);
-    box.append(el('div', {className:'scores'}, score(res.intonation, 'דיוק באינטונציה'), score(res.volume, 'שמירה על עוצמה קבועה')));
-    box.append(el('p', {textContent:advice(res)}));
+    box.append(el('div', {className:'scores'}, score(res.intonation, 'דיוק באינטונציה'), score(res.fullness, 'נפח ספקטרלי')));
+    box.append(el('p', {textContent:advice(res)}), el('p', {textContent:fullAdvice(res)}));
     if (res.shift) box.append(el('p', {textContent:`שרתם ${res.shift < 0 ? 'מעל האוקטבה' : 'מתחת לאוקטבה'} שנבחרה, והציון חושב בהתאם. אפשר להתאים את האוקטבה בבחירת הסולם.`}));
     const rows = res.notes.map(n => el('tr', {}, el('td', {textContent:label(n.name)}), el('td', {textContent:n.cents == null ? 'לא נשמע' : centsText(n.cents)}),
       el('td', {textContent:n.wobble == null ? '–' : `±${n.wobble.toFixed(0)} סנט`}),
-      el('td', {}, el('bdi', {dir:'ltr', textContent:n.db == null ? '–' : `${n.db - res.dbMean >= 0 ? '+' : '−'}${Math.abs(n.db - res.dbMean).toFixed(1)} dB`})), el('td', {textContent:n.score})));
+      el('td', {textContent:n.score}), el('td', {textContent:n.full ?? '–'})));
     box.append(el('details', {style:'margin-top:12px'}, el('summary', {textContent:'פירוט לפי צליל', style:'cursor:pointer;font-weight:700'}),
-      el('div', {className:'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, ...['צליל','דיוק','תנודה','עוצמה מול הממוצע','ציון'].map(t => el('th', {textContent:t})))), el('tbody', {}, ...rows)))));
+      el('div', {className:'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, ...['צליל','דיוק','תנודה','ציון אינטונציה','נפח ספקטרלי'].map(t => el('th', {textContent:t})))), el('tbody', {}, ...rows)))));
   } else {
     box.append(el('p', {style:'margin-top:12px', textContent:'לא נשמעה מספיק שירה כדי לתת ציון. התקרבו למיקרופון, או הנמיכו את סף המיקרופון בהגדרות.'}));
   }
@@ -582,10 +684,10 @@ function scene() {
   const now = ctx ? ctx.currentTime : 0;
   if (run) {
     const zero = run.exampleAt != null && now < run.countAt - 120 / S.bpm ? run.exampleAt : run.singAt, t = now - zero;
-    const fs = zero === run.singAt ? frames.filter(f => f.at >= zero - 1).map(f => ({t:f.at - zero, midi:f.midi, db:f.db})) : [];
+    const fs = zero === run.singAt ? frames.filter(f => f.at >= zero - 1).map(f => ({...f, t:f.at - zero})) : [];
     return {frames:fs, targets:run.targets, from:t - 2.5, to:t + 5.5, shift:SV.octaveShift(fs, run.targets), now:t};
   }
-  return {frames:frames.filter(f => f.at > now - 8.2).map(f => ({t:f.at, midi:f.midi, db:f.db})), targets:null, from:now - 8, to:now + .3, shift:0, now:null};
+  return {frames:frames.filter(f => f.at > now - 8.2).map(f => ({...f, t:f.at})), targets:null, from:now - 8, to:now + .3, shift:0, now:null};
 }
 function wanted(sc, f) {
   if (!sc.targets) return nearestLane(f.midi).midi;
@@ -630,14 +732,14 @@ function draw() {
     g.fillStyle = C.target;
     g.fillRect(x, Y(n.midi) - th / 2, x2 - x, th);
   }
-  // The voice: thicker where it is louder, yellow inside the tolerance, pink outside it.
+  // The voice: thicker where it is fuller, yellow inside the tolerance, pink outside it.
   let prev = null;
   for (const f of sc.frames) {
     if (f.midi == null) { prev = null; continue; }
     const m = f.midi + sc.shift, p = {x:X(f.t), y:Y(m)};
     if (prev && f.t - prev.t < .15) {
       g.strokeStyle = Math.abs(m - wanted(sc, f)) * 100 <= tol ? C.yellow : C.pink;
-      g.lineWidth = SV.clamp((f.db + 50) / 40, 0, 1) * 7 + 3;
+      g.lineWidth = SV.fullness(f, S.level) / 100 * 8 + 3;
       g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke();
     }
     prev = {...p, t:f.t};
@@ -649,29 +751,39 @@ function draw() {
     g.fillStyle = C.white; g.textAlign = 'center'; g.font = '700 170px Karantina,Arial'; g.fillText(n, LEFT + (w - LEFT) / 2, h / 2);
   }
 
-  [g, w, h] = prep($('vol'));
-  const dbY = d => h - 8 - SV.clamp((d + 60) / 60, 0, 1) * (h - 16);
-  g.direction = 'ltr'; g.textAlign = 'right';
-  for (const d of [-60, -40, -20, 0]) {
-    g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(LEFT, dbY(d)); g.lineTo(w, dbY(d)); g.stroke();
-    g.fillStyle = C.text; g.fillText(String(d).replace('-', '−'), LEFT - 10, dbY(d));
-  }
-  g.save(); g.beginPath(); g.rect(LEFT, 0, w - LEFT, h); g.clip();
-  const sung = sc.frames.filter(f => f.midi != null && (!sc.targets || f.t >= 0));
-  if (sung.length > 8) {
-    const c = SV.median(sung.map(f => f.db));
-    g.fillStyle = C.target; g.fillRect(LEFT, dbY(c + 3), w - LEFT, dbY(c - 3) - dbY(c + 3));
-    prev = null;
-    for (const f of sung) {
-      if (prev && f.t - prev.t < .15) {
-        g.strokeStyle = Math.abs(f.db - c) <= 3 ? C.yellow : C.pink; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(X(prev.t), dbY(prev.db)); g.lineTo(X(f.t), dbY(f.db)); g.stroke();
-      }
-      prev = f;
-    }
-  }
-  g.restore();
+  drawSpectrum(sc);
   return sc;
+}
+// Live: the last moment of singing. Review: the average over the whole exercise.
+function drawSpectrum(sc) {
+  const [g, w, h] = prep($('spec')), {from, to, n} = SV.SPEC, base = h - 24;
+  const X = hz => LEFT + Math.log(hz / from) / Math.log(to / from) * (w - LEFT - 8), Y = db => 8 + SV.clamp(-db / 60, 0, 1) * (base - 8);
+  g.fillStyle = '#1d5750'; g.fillRect(X(2000), 0, X(4000) - X(2000), base);
+  g.direction = 'ltr'; g.lineWidth = 1; g.strokeStyle = C.line;
+  g.textAlign = 'right';
+  for (const db of [0, -20, -40, -60]) {
+    g.beginPath(); g.moveTo(LEFT, Y(db)); g.lineTo(w, Y(db)); g.stroke();
+    g.fillStyle = C.text; g.fillText(String(db).replace('-', '−'), LEFT - 10, Y(db));
+  }
+  g.textAlign = 'center';
+  for (const [hz, text] of [[100,'100'],[200,'200'],[500,'500'],[1000,'1k'],[2000,'2k'],[4000,'4k']]) g.fillText(text, X(hz), h - 9);
+  g.textAlign = 'right'; g.fillText('Hz', w - 8, h - 9);
+  const sung = sc.frames.filter(f => f.spec), newest = sung.at(-1);
+  const use = review ? sung : newest && ctx.currentTime - newest.at < .6 ? sung.slice(-6) : [];
+  if (use.length) {
+    g.beginPath(); g.moveTo(LEFT, base);
+    let max = -90;
+    const avg = Array.from({length:n}, (_, i) => { const v = SV.mean(use.map(f => f.spec[i])); max = Math.max(max, v); return v; });
+    avg.forEach((v, i) => g.lineTo(X(SV.specHz(i)), Y(v - max)));
+    g.lineTo(X(to), base); g.closePath();
+    g.fillStyle = 'rgba(255,216,77,.28)'; g.fill();
+    g.beginPath(); avg.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](X(SV.specHz(i)), Y(v - max)));
+    g.strokeStyle = C.yellow; g.lineWidth = 2; g.stroke();
+  } else {
+    g.fillStyle = C.text; g.direction = 'rtl'; g.textAlign = 'center';
+    g.fillText('שירו כדי לראות את הספקטרום', LEFT + (X(2000) - LEFT) / 2, base / 2);
+  }
+  g.fillStyle = C.white; g.direction = 'rtl'; g.textAlign = 'center'; g.fillText('תחום הברק', (X(2000) + X(4000)) / 2, 18);
 }
 let nextText = 0;
 function readout(sc) {
@@ -679,6 +791,8 @@ function readout(sc) {
   if (t < nextText) return;
   nextText = t + 90;
   let cap = 'שירה חופשית';
+  const specCap = review ? 'ספקטרום הקול: ממוצע התרגיל (dB)' : 'ספקטרום הקול (dB)';
+  if ($('specCap').textContent !== specCap) $('specCap').textContent = specCap;
   if (review) cap = `${review.ex.name}: הגרף המלא`;
   else if (run) cap = `${run.ex.name}: ${ctx.currentTime < run.countAt - 120 / S.bpm && run.exampleAt != null ? 'הקשיבו' : ctx.currentTime < run.singAt ? 'התכוננו' : 'שירו'}`;
   else if (player) cap = `מנגן ${scaleName(S.tonic, S.type)}`;
@@ -705,7 +819,7 @@ function readout(sc) {
   }
   const enough = held.length > 12;
   $('statPitch').textContent = enough ? `±${(SV.sd(held.map(f => f.midi)) * 100).toFixed(0)} סנט` : '–';
-  $('statVol').replaceChildren(enough ? el('bdi', {dir:'ltr', textContent:`±${SV.sd(held.map(f => f.db)).toFixed(1)} dB`}) : '–');
+  $('statFull').textContent = enough ? Math.round(SV.median(held.map(f => SV.fullness(f, S.level)))) : '–';
 }
 function loop() {
   if (run && ctx.currentTime > run.singAt + run.len + .15) finishExercise();
@@ -729,17 +843,17 @@ function render() {
   $('stop').textContent = review ? 'חזרה לשירה חופשית' : 'עצירה';
   $('exScale').textContent = `בסולם ${scaleName(S.tonic, S.type)}, ${S.bpm} פעימות בדקה`;
   $('exList').replaceChildren(...SV.EXERCISES.map(ex => {
-    const mine = state.history.filter(r => r.ex === ex.id), best = k => Math.max(...mine.map(r => r[k]));
+    const mine = state.history.filter(r => r.ex === ex.id), best = k => { const v = mine.map(r => r[k]).filter(Number.isFinite); return v.length ? Math.max(...v) : '–'; };
     return el('li', {}, el('div', {}, el('h3', {textContent:ex.name}), el('p', {textContent:ex.about})),
-      el('div', {className:'best'}, ...(mine.length ? [`שיא אינטונציה ${best('intonation')}`, el('br'), `שיא עוצמה ${best('volume')}`] : [])),
+      el('div', {className:'best'}, ...(mine.length ? [`שיא אינטונציה ${best('intonation')}`, el('br'), `שיא נפח ${best('fullness')}`] : [])),
       el('button', {className:'btn solid', textContent:'התחלה', ariaLabel:`התחלת ${ex.name}`, onclick:() => startExercise(ex)}));
   }));
   const last = state.history.slice(-10).reverse();
-  $('history').replaceChildren(last.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['תרגיל','סולם','אינטונציה','עוצמה'].map(t => el('th', {textContent:t})))),
-    el('tbody', {}, ...last.map(r => el('tr', {title:new Date(r.at).toLocaleString('he-IL')}, ...[SV.EXERCISES.find(e => e.id === r.ex).name, scaleName(r.tonic, r.type), r.intonation, r.volume].map(t => el('td', {textContent:t}))))))
+  $('history').replaceChildren(last.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['תרגיל','סולם','אינטונציה','נפח ספקטרלי'].map(t => el('th', {textContent:t})))),
+    el('tbody', {}, ...last.map(r => el('tr', {title:new Date(r.at).toLocaleString('he-IL')}, ...[SV.EXERCISES.find(e => e.id === r.ex).name, scaleName(r.tonic, r.type), r.intonation, r.fullness ?? '–'].map(t => el('td', {textContent:t}))))))
     : el('p', {className:'hint', textContent:'הציונים יופיעו כאן אחרי התרגיל הראשון.'}));
   for (const k of ['level','names','bpm','volume','gate','a4']) $('s_' + k).value = S[k];
-  for (const k of ['example','headphones']) $('s_' + k).checked = S[k];
+  for (const k of ['example','headphones','speak']) $('s_' + k).checked = S[k];
   for (const k of ['bpm','volume','a4']) $('o_' + k).textContent = S[k];
   $('o_gate').textContent = `\u2066${String(S.gate).replace('-', '−')}\u2069`;
   if (master) master.gain.value = S.volume / 100;
@@ -781,11 +895,13 @@ $('mic').onclick = async () => { if (micOn) stopMic(); else { await audio(); awa
 $('stop').onclick = stopAll;
 $('random').onclick = () => { const tonic = Math.floor(Math.random() * 12), types = Object.keys(SV.SCALES); change('type', types[Math.floor(Math.random() * types.length)]); setting('tonic', tonic); };
 
-$('openSet').onclick = () => { if (run || player) stopAll(); $('handMsg').textContent = ''; $('settings').showModal(); };
+$('openSet').onclick = () => { if (run || player) stopAll(); $('handMsg').textContent = $('speakMsg').textContent = ''; $('settings').showModal(); };
 $('closeSet').onclick = () => $('settings').close();
 for (const k of ['level','names']) $('s_' + k).onchange = e => setting(k, e.target.value);
 for (const k of ['bpm','volume','gate','a4']) $('s_' + k).oninput = e => setting(k, +e.target.value);
-for (const k of ['example','headphones']) $('s_' + k).onchange = e => setting(k, e.target.checked);
+for (const k of ['example','headphones','speak']) $('s_' + k).onchange = e => setting(k, e.target.checked);
+
+$('trySpeak').onclick = () => { $('speakMsg').textContent = speak(scoreSpeech(85, 70)) ? 'משמיע ציון לדוגמה' : NO_VOICE; };
 
 $('export').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], {type:'application/json'}));
